@@ -1,0 +1,50 @@
+[[outputs]]
+name = "*"
+mode = "1920x1080@60"
+scale = 1.0
+
+# The dot grid that driftwm 0.23.0 drew by default.
+[background]
+type = "shader"
+path = "~/.config/driftwm/dots.glsl"
+
+# Positions are window centres seen from the middle of the screen, Y up.
+[[window_rules]]
+app_id = "bench-term-1"
+position = [-440, 255]
+size = [800, 450]
+focus_on_open = false
+
+[[window_rules]]
+app_id = "bench-term-2"
+position = [440, 255]
+size = [800, 450]
+focus_on_open = false
+
+[[window_rules]]
+app_id = "bench-term-3"
+position = [-440, -255]
+size = [800, 450]
+focus_on_open = false
+
+[[window_rules]]
+app_id = "bench-clock"
+position = [440, -255]
+size = [800, 450]
+focus_on_open = false
+
+[[window_rules]]
+app_id = "bench-video"
+position = [0, 0]
+size = [1280, 720]
+
+[[window_rules]]
+app_id = "bench-beside"
+position = [-800, 0]
+size = [300, 450]
+focus_on_open = false
+
+[[window_rules]]
+app_id = "bench-square"
+position = [0, 0]
+size = [640, 360]

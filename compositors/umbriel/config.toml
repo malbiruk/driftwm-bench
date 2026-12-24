@@ -1,0 +1,52 @@
+# The config Umbriel ships, then the changes.
+[include]
+files = ["/usr/share/umbriel/config.toml"]
+
+[general]
+show_cheatsheet = false
+
+[output."@OUTPUT@"]
+mode = "1920x1080@60"
+scale = 1.0
+
+[[window_rule]]
+match.app_id = "^bench-term-1$"
+default_floating = true
+default_floating_size_px = { width = 800, height = 450 }
+default_position = { x = 120, y = 60, anchor = "top_left" }
+
+[[window_rule]]
+match.app_id = "^bench-term-2$"
+default_floating = true
+default_floating_size_px = { width = 800, height = 450 }
+default_position = { x = 1000, y = 60, anchor = "top_left" }
+
+[[window_rule]]
+match.app_id = "^bench-term-3$"
+default_floating = true
+default_floating_size_px = { width = 800, height = 450 }
+default_position = { x = 120, y = 570, anchor = "top_left" }
+
+[[window_rule]]
+match.app_id = "^bench-clock$"
+default_floating = true
+default_floating_size_px = { width = 800, height = 450 }
+default_position = { x = 1000, y = 570, anchor = "top_left" }
+
+[[window_rule]]
+match.app_id = "^bench-video$"
+default_floating = true
+default_floating_size_px = { width = 1280, height = 720 }
+default_position = { x = 320, y = 180, anchor = "top_left" }
+
+[[window_rule]]
+match.app_id = "^bench-beside$"
+default_floating = true
+default_floating_size_px = { width = 300, height = 450 }
+default_position = { x = 10, y = 315, anchor = "top_left" }
+
+[[window_rule]]
+match.app_id = "^bench-square$"
+default_floating = true
+default_floating_size_px = { width = 640, height = 360 }
+default_position = { x = 640, y = 360, anchor = "top_left" }

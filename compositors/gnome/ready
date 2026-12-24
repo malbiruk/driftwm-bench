@@ -1,0 +1,26 @@
+# Run in the session once gnome-shell answers, with the output's name.
+set -eu
+mode=$(gdctl show --modes | grep -oE '1920x1080@[0-9.]+' | sort -u |
+    awk -F@ '{ d = $2 - 60; if (d < 0) d = -d; if (best == "" || d < least) { best = $0; least = d } } END { print best }')
+[ -n "$mode" ] || { echo "gdctl lists no 1920x1080 mode:"; gdctl show --modes; exit 1; }
+gdctl set --logical-monitor --primary --scale 1 --monitor "$1" --mode "$mode"
+
+property() {
+    gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+        --method "org.freedesktop.DBus.Properties.$1" org.gnome.Shell OverviewActive $2
+}
+# It opens the overview only when its start animation begins, so one look
+# that finds it closed proves nothing: closed for 5 s does.
+closed=0
+for _ in $(seq 100); do
+    answer=$(property Get '' 2>&1) || true
+    case $answer in
+        *'<false>'*) closed=$((closed + 1)) ;;
+        *'<true>'*) property Set '<false>' >/dev/null || true; closed=0 ;;
+        *) closed=0 ;;
+    esac
+    [ "$closed" -lt 25 ] || exit 0
+    sleep 0.2
+done
+echo "the overview does not stay closed, its last answer: $answer"
+exit 1

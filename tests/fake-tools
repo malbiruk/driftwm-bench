@@ -1,0 +1,321 @@
+#!/bin/bash
+# Every system tool that bench's outer half and the rig's hw.bash start, acting
+# on the files in $FAKE instead of the machine. fake_machine.py links each
+# tool's name to this file.
+#
+#   calls           one line per call, with whether the undo file was there
+#   hang/TOOL       TOOL never answers (TOOL-set: only when it changes something)
+#   fail/TOOL-set   how many more times a change is refused; an empty file:
+#                   every time, until it is removed
+#   slow/TOOL-set   seconds before a change takes effect (slow/start and
+#                   slow/screen: before a round is up, and after it)
+#   lost/TOOL-set   how many more times a change is accepted but not made
+#   fail/system-set, fail/service-set, fail/poweroff-set
+#                   the same for the system's units, your services, the end
+#   fail/show-UNIT  how many more times systemd does not tell the state of
+#                   UNIT; an empty file: every time
+#   slow/service-set
+#                   seconds that one of your services takes to stop
+#   password        what sudo gets: right (or no file), wrong, or waits
+#   timers/         your units, services too
+#   jobs/TIMER      the service that TIMER starts at once when it comes back,
+#                   and the state that has then: activating, active or exited
+#   since/UNIT      when it started, in microseconds
+#   off             the machine was turned off; holds what night.log had then
+#   screen          what seat0 shows: mine (login 5), second (login 6, of the
+#                   same user), other (somebody else) or nobody
+#   session-ID      a login of this user; $FAKE_LOGIN is the one a tool was
+#                   started from, or "manager" for a user unit
+#   display-login   the login that logind calls the display of this user
+#   power-daemon    without the charger, it turns every profile into power-saver
+#   cuts/N          the switch that goes away while kill switch N is blocked
+#   bluez/ADAPTER   whether it is powered; no file while BlueZ does not run
+#   bluez-started   BlueZ was started by asking for it
+path=$PATH
+export PATH=/usr/bin:/bin
+tool=${0##*/}
+root=$FAKE/root
+undo=$HOME/.local/state/driftwm-bench/undo.json
+echo "$([[ -s $undo ]] && echo undo || echo -) $tool $*" >>"$FAKE/calls"
+[[ ! -e $FAKE/hang/$tool ]] || exec sleep 60
+
+# At once, so that nobody reads half of it.
+put() {
+    echo "$2" >"$1.$$"
+    mv "$1.$$" "$1"
+}
+
+refuse() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+changing() {
+    local left
+    [[ ! -e $FAKE/hang/$tool-set ]] || exec sleep 60
+    if left=$(cat "$FAKE/fail/$tool-set" 2>/dev/null) && [[ $left != 0 ]]; then
+        [[ -z $left ]] || put "$FAKE/fail/$tool-set" $((left - 1))
+        refuse "not authorized"
+    fi
+    if left=$(cat "$FAKE/lost/$tool-set" 2>/dev/null) && ((left > 0)); then
+        put "$FAKE/lost/$tool-set" $((left - 1))
+        exit 0
+    fi
+    [[ ! -e $FAKE/slow/$tool-set ]] || sleep "$(cat "$FAKE/slow/$tool-set")"
+}
+
+front() {
+    case $(cat "$FAKE/screen") in mine) echo 5 ;; second) echo 6 ;; esac
+}
+
+# /dev/rfkill is open to the user at the screen.
+at_the_screen() {
+    [[ -n $(front) ]] || refuse "Permission denied"
+}
+
+# polkit 127: the login of the caller needs a seat, and any login of that user
+# has to be active, which one without a seat always is. A user unit counts as
+# the display login.
+polkit() {
+    local login=$FAKE_LOGIN
+    [[ $login != manager ]] || login=$(cat "$FAKE/display-login")
+    grep -q "^Seat=seat0" "$FAKE/session-$login" || refuse "not authorized, no seat"
+    [[ -n $(front) ]] || grep -qx "Seat=" "$FAKE"/session-* || refuse "not authorized, inactive"
+}
+
+rig() {
+    read -r state invocation pid <"$FAKE/rig"
+    if [[ $state == active && $pid != - ]] && ! kill -0 "$pid" 2>/dev/null; then
+        state=inactive
+        put "$FAKE/rig" "inactive - -"
+    fi
+}
+
+end_guard() {
+    local pid
+    pid=$(cat "$FAKE/guard.pid" 2>/dev/null) || return 0
+    rm -f "$FAKE/guard.pid"
+    kill "$pid" 2>/dev/null
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.01; done
+}
+
+# As systemd would: from the unit file alone.
+start_guard() {
+    local line
+    line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/driftwm-bench-restore.service") || refuse "no unit"
+    eval "FAKE_LOGIN=manager PATH=\$path setsid ${line//%h/$HOME} </dev/null >>\"$FAKE/guard.log\" 2>&1 &"
+    put "$FAKE/guard.pid" $!
+}
+
+timer_is_back() {
+    local service state
+    put "$FAKE/since/$1" "$(date +%s%6N)"
+    [[ -e $FAKE/jobs/$1 ]] || return 0
+    read -r service state <"$FAKE/jobs/$1"
+    # One that runs already is left as it is.
+    [[ $(cat "$FAKE/$2/$service") == inactive ]] || return 0
+    put "$FAKE/since/$service" "$(date +%s%6N)"
+    put "$FAKE/$2/$service" "$state"
+}
+
+case "$tool $*" in
+    "nmcli -t -f WIFI radio") cat "$FAKE/wifi" ;;
+    "nmcli radio wifi "*)
+        changing
+        polkit
+        [[ $3 == on ]] && put "$FAKE/wifi" enabled || put "$FAKE/wifi" disabled
+        ;;
+    "rfkill "*)
+        changing
+        at_the_screen
+        [[ $1 == block ]] && soft=1 || soft=0
+        put "$root/sys/class/rfkill/rfkill$2/soft" $soft
+        if cut=$(cat "$FAKE/cuts/$2" 2>/dev/null); then
+            [[ $1 == block ]] && mv "$root/sys/class/rfkill/$cut" "$FAKE/$cut" || mv "$FAKE/$cut" "$root/sys/class/rfkill/$cut"
+        fi
+        ;;
+    "busctl "*" ActiveSession")
+        case $(cat "$FAKE/screen") in
+            nobody) echo '{"type":"(so)","data":["","/"]}' ;;
+            second) echo '{"type":"(so)","data":["6","/org/freedesktop/login1/session/_36"]}' ;;
+            *) echo '{"type":"(so)","data":["5","/org/freedesktop/login1/session/_35"]}' ;;
+        esac
+        ;;
+    "busctl "*"/session/_3"[56]" org.freedesktop.login1.Session User")
+        [[ -n $(front) ]] && uid=$UID || uid=979
+        echo "{\"type\":\"(uo)\",\"data\":[$uid,\"/org/freedesktop/login1/user/_$uid\"]}"
+        ;;
+    "busctl "*" SetBrightness ssu backlight "*)
+        changing
+        [[ $* == *"/session/_3$(front) "* ]] || refuse "Session is not in foreground, refusing."
+        put "$root/sys/class/backlight/${*: -2:1}/brightness" "${!#}"
+        ;;
+    "busctl set-property "*" ActiveProfile s "*)
+        changing
+        polkit
+        put "$FAKE/profile" "${!#}"
+        [[ ! -e $FAKE/power-daemon || $(cat "$root/sys/class/power_supply/AC/online") == 1 ]] ||
+            put "$FAKE/profile" power-saver
+        ;;
+    "busctl "*" Profiles")
+        echo '{"type":"aa{sv}","data":[{"Profile":{"type":"s","data":"power-saver"},"Driver":{"type":"s","data":"tuned"}},{"Profile":{"type":"s","data":"balanced"}},{"Profile":{"type":"s","data":"performance"}}]}'
+        ;;
+    "busctl --json=short --auto-start=no call org.bluez /org/bluez/hci"*" org.freedesktop.DBus.Properties Get ss org.bluez.Adapter1 Powered")
+        adapter=${5##*/}
+        [[ -e $FAKE/bluez/$adapter ]] || refuse "The name is not activatable"
+        echo "{\"type\":\"v\",\"data\":[{\"type\":\"b\",\"data\":$(cat "$FAKE/bluez/$adapter")}]}"
+        ;;
+    "busctl "*" org.bluez "*)
+        # Only "call" heeds --auto-start=no.
+        touch "$FAKE/bluez-started"
+        echo '{"type":"b","data":true}'
+        ;;
+    "busctl "*" ActiveProfile")
+        [[ -s $FAKE/profile ]] || refuse "The name is not activatable"
+        echo "{\"type\":\"s\",\"data\":\"$(cat "$FAKE/profile")\"}"
+        ;;
+    "busctl "*" RuntimeMaxUSec") echo "t $(cat "$FAKE/time-limit")" ;;
+    *"list-units --type=service --state=condition,start-pre,start,start-post "*)
+        [[ $1 == --user ]] && dir=timers || dir=services
+        units=$(cd "$FAKE/$dir" && grep -lx activating -- *.service | sed 's/.*/{"unit":"&"}/' | paste -sd ,)
+        echo "[$units]"
+        ;;
+    "systemctl "*"show -p Id -p "*)
+        [[ $1 == --user ]] && dirs=("$FAKE/timers") || dirs=("$FAKE/system-timers" "$FAKE/services")
+        for unit; do
+            [[ $unit == *.timer || $unit == *.service ]] || continue
+            state=$(cat "${dirs[@]/%//$unit}" 2>/dev/null) || :
+            [[ $state == exited ]] && sub=exited || sub=running
+            read -r service _ 2>/dev/null <"$FAKE/jobs/$unit" || service=${unit%.timer}.service
+            since=$(cat "$FAKE/since/$unit" 2>/dev/null || echo 0)
+            printf '%s\n' "Id=$unit" "Triggers=$service" "ActiveState=${state/exited/active}" "SubState=$sub" \
+                "ActiveEnterTimestampMonotonic=$since" "InactiveExitTimestampMonotonic=$since" ""
+        done
+        ;;
+    "systemctl --user list-units --type=service "*)
+        separator='['
+        for unit in "$FAKE"/timers/*.service; do
+            [[ $(cat "$unit" 2>/dev/null) == active ]] || continue
+            for pattern; do
+                [[ $pattern == *.service && ${unit##*/} == $pattern ]] || continue
+                printf '%s{"unit":"%s"}' "$separator" "${unit##*/}"
+                separator=,
+            done
+        done
+        [[ $separator == , ]] && echo ']' || echo '[]'
+        ;;
+    "systemctl --user list-units "* | "systemctl list-units "*)
+        [[ $1 == --user ]] && dir=timers || dir=system-timers
+        separator='['
+        for timer in "$FAKE/$dir"/*.timer; do
+            [[ $(cat "$timer" 2>/dev/null) == active ]] || continue
+            printf '%s{"unit":"%s"}' "$separator" "${timer##*/}"
+            separator=,
+        done
+        [[ $separator == , ]] && echo ']' || echo '[]'
+        ;;
+    "systemctl list-timers "*) cat "$FAKE/list-timers" ;;
+    "systemctl "*"show -p Transient "*)
+        [[ ${!#} == run-* ]] && echo Transient=yes || echo Transient=no
+        ;;
+    "systemctl --user show "*)
+        if [[ -e $FAKE/timers/${!#} ]]; then
+            echo "ActiveState=$(cat "$FAKE/timers/${!#}")"
+            echo LoadState=loaded
+        else
+            printf '%s\n' ActiveState=inactive LoadState=not-found
+        fi
+        ;;
+    "systemctl --user restart driftwm-bench-restore.service")
+        changing
+        end_guard
+        start_guard
+        ;;
+    "systemctl --user stop driftwm-bench-restore.service") end_guard ;;
+    "systemctl --user daemon-reload") ;;
+    "systemctl --user start "* | "systemctl --user stop "*)
+        [[ $3 != *.service ]] || tool=service
+        changing
+        [[ $2 == start ]] && put "$FAKE/timers/$3" active || put "$FAKE/timers/$3" inactive
+        [[ $2 != start || $3 != *.timer ]] || timer_is_back "$3" timers
+        ;;
+    "systemctl --no-ask-password poweroff")
+        tool=poweroff
+        changing
+        cp "$HOME/.local/share/driftwm-bench/night.log" "$FAKE/off"
+        # The shutdown can be quicker than the answer to this call.
+        kill -TERM $PPID
+        kill -HUP $PPID
+        ;;
+    "systemctl start "* | "systemctl stop "*)
+        tool=system
+        changing
+        [[ $2 == *.timer ]] && dir=system-timers || dir=services
+        [[ -e $FAKE/$dir/$2 ]] || refuse "Unit $2 not found"
+        [[ $1 == start ]] && put "$FAKE/$dir/$2" active || put "$FAKE/$dir/$2" inactive
+        [[ $1 != start || $2 != *.timer ]] || timer_is_back "$2" services
+        ;;
+    "systemctl show -p TTYPath --value driftwm-rig.service") echo /dev/tty8 ;;
+    "systemctl show -p ActiveState --value driftwm-rig-watch.service") echo inactive ;;
+    "systemctl show "*" driftwm-rig.service")
+        rig
+        # Not in the order asked for, as the real one.
+        printf '%s\n' "InvocationID=${invocation#-}" "MainPID=${pid/-/0}" "ActiveState=$state"
+        ;;
+    "systemctl show -p ActiveState "*)
+        if left=$(cat "$FAKE/fail/show-$4" 2>/dev/null) && [[ $left != 0 ]]; then
+            [[ -z $left ]] || put "$FAKE/fail/show-$4" $((left - 1))
+            refuse "no answer"
+        fi
+        echo "ActiveState=$(cat "$FAKE/system-timers/$4" "$FAKE/services/$4" 2>/dev/null || echo inactive)"
+        ;;
+    "sudo -p "*" /usr/bin/python3 -I -B $FAKE/repos/driftwm-bench/benchlib/privileged.py start "*)
+        echo -n "$2" >&2
+        case $(cat "$FAKE/password" 2>/dev/null) in
+            waits) exec sleep 60 ;;
+            wrong) echo "sudo: 3 incorrect password attempts" >&2; exit 1 ;;
+        esac
+        shift 2
+        PATH=$path exec "$@"
+        ;;
+    "systemd-run "*) PATH=$path exec /usr/bin/python3 -I "$FAKE/systemd-run.py" "$@" ;;
+    "sudo -n -l") cat "$FAKE/sudo-rules" ;;
+    "sudo -n /usr/bin/systemctl start driftwm-rig.service")
+        PATH=$path setsid "$FAKE/opt/driftwm" --backend udev </dev/null >>"$FAKE/rig.log" 2>&1 &
+        put "$FAKE/rig" "active 1f0e $!"
+        put "$FAKE/screen" other
+        while [[ ! -e $FAKE/round-is-up ]] && kill -0 $! 2>/dev/null; do sleep 0.01; done
+        [[ ! -e $FAKE/slow/start ]] || sleep "$(cat "$FAKE/slow/start")"
+        ;;
+    "sudo -n /usr/bin/systemctl stop driftwm-rig.service")
+        rig
+        [[ $pid == - ]] || kill -KILL "$pid" 2>/dev/null
+        put "$FAKE/rig" "inactive - -"
+        put "$FAKE/screen" mine
+        ;;
+    "sudo -n -u driftrig -- /usr/bin/env -i HOME=$FAKE/rig-home "*)
+        # The rig empties that home, so nothing but the fake one will do.
+        [[ -n $FAKE && -d $FAKE/rig-home && $* == *" PATH=$FAKE/opt:"* ]] || refuse "wrong home"
+        shift 4
+        exec "$@"
+        ;;
+    "id -u driftrig") echo 979 ;;
+    "id "*) exec /usr/bin/id "$@" ;;
+    "loginctl list-sessions --json=short") cat "$FAKE/sessions.json" ;;
+    "loginctl show-session "*)
+        cat "$FAKE/session-$2"
+        if grep -q ^State= "$FAKE/session-$2"; then
+            :
+        elif [[ $(front) == "$2" ]] || grep -qx "Seat=" "$FAKE/session-$2"; then
+            printf '%s\n' State=active Active=yes
+        else
+            printf '%s\n' State=online Active=no
+        fi
+        ;;
+    "systemd-inhibit "*)
+        while [[ $1 == --* ]]; do shift; done
+        put "$FAKE/inhibitor.pid" $$
+        exec "$@"
+        ;;
+    *) refuse "the fake $tool does not know: $*" ;;
+esac

@@ -1,0 +1,69 @@
+output "@OUTPUT@" {
+    // Takes only a rate that is the same to the last digit.
+    mode "1920x1080@@REFRESH@"
+    scale 1
+}
+
+layout {
+    background-color "#000000"
+}
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+window-rule {
+    match app-id="^bench-term-1$"
+    open-floating true
+    default-column-width { fixed 800; }
+    default-window-height { fixed 450; }
+    default-floating-position x=120 y=60 relative-to="top-left"
+}
+
+window-rule {
+    match app-id="^bench-term-2$"
+    open-floating true
+    default-column-width { fixed 800; }
+    default-window-height { fixed 450; }
+    default-floating-position x=1000 y=60 relative-to="top-left"
+}
+
+window-rule {
+    match app-id="^bench-term-3$"
+    open-floating true
+    default-column-width { fixed 800; }
+    default-window-height { fixed 450; }
+    default-floating-position x=120 y=570 relative-to="top-left"
+}
+
+window-rule {
+    match app-id="^bench-clock$"
+    open-floating true
+    default-column-width { fixed 800; }
+    default-window-height { fixed 450; }
+    default-floating-position x=1000 y=570 relative-to="top-left"
+}
+
+window-rule {
+    match app-id="^bench-video$"
+    open-floating true
+    default-column-width { fixed 1280; }
+    default-window-height { fixed 720; }
+    default-floating-position x=320 y=180 relative-to="top-left"
+}
+
+window-rule {
+    match app-id="^bench-beside$"
+    open-floating true
+    default-column-width { fixed 300; }
+    default-window-height { fixed 450; }
+    default-floating-position x=10 y=315 relative-to="top-left"
+}
+
+window-rule {
+    match app-id="^bench-square$"
+    open-floating true
+    default-column-width { fixed 640; }
+    default-window-height { fixed 360; }
+    default-floating-position x=640 y=360 relative-to="top-left"
+}

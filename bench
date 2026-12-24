@@ -1,0 +1,96 @@
+#!/usr/bin/python3 -IB
+"""Compares Wayland compositors on this machine: what they cost at rest.
+
+Run it in a text login of your own (Ctrl+Alt+F3), logged out of the desktop.
+The rounds run as the test user of driftwm's rig (README.md, "What it needs").
+"""
+
+import argparse
+import signal
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# Nothing else up here: `restore` and the guard run from a copy of this file
+# with undo.py alone beside it.
+from benchlib import undo
+
+
+def arguments():
+    parser = argparse.ArgumentParser(prog="bench", description=__doc__.split("\n", 1)[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="what a run needs and what else runs here; changes nothing, takes a minute")
+    run = commands.add_parser("run", help="one part of the comparison")
+    run.add_argument("part", choices=("controls", "rest", "battery"),
+                     help="controls: does waste show up at all? rest: cost at rest, on mains; battery: watts")
+    run.add_argument("--bin", type=Path, required=True, metavar="PATH", help="the driftwm release build")
+    run.add_argument("--tip", type=Path, metavar="PATH", help="a build of the development branch")
+    run.add_argument("--rounds", type=int, default=1, choices=range(1, 10), metavar="N", help="default 1")
+    run.add_argument("--round-wh", type=float, metavar="WH", help="what a battery round takes, default 14.5")
+    run.add_argument("--short", action="store_true", help="a quick try of the tool; the numbers mean nothing")
+    run.add_argument("--sudo", action="store_true",
+                     help="stop the system's background work and the panel dimming too; asks for your password once")
+    night = commands.add_parser("night", help="battery rounds on their own, then the laptop turns itself off")
+    night.add_argument("--bin", type=Path, required=True, metavar="PATH", help="the driftwm release build")
+    night.add_argument("--rounds", type=int, default=2, choices=range(1, 10), metavar="N", help="default 2")
+    night.add_argument("--round-wh", type=float, metavar="WH", help="what a round takes, default 14.5")
+    night.add_argument("--short", action="store_true",
+                       help="a quick try of the tool; the numbers mean nothing, and it turns the laptop off too")
+    commands.add_parser("restore", help="put back what a run that was cut off has changed")
+    table = commands.add_parser("table", help="results as Markdown")
+    table.add_argument("files", nargs="+", type=Path, metavar="FILE")
+    return parser.parse_args()
+
+
+def restore():
+    try:
+        undo.restore()
+        undo.say("nothing is left to put back")
+        undo.name_leftover()
+        undo.name_paused()
+        return True
+    except undo.Alive as error:
+        undo.say(f"a run is going on (process {error}) and puts everything back at its end; to end it: kill {error}")
+    return False
+
+
+def main():
+    # Stopped, it would neither put anything back nor let another one do it.
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+    if sys.argv[1:] == ["guard"]:
+        undo.guard()
+        return True
+    args = arguments()
+    if args.command == "restore":
+        return restore()
+    if args.command == "night":
+        from benchlib import session
+        session.catch_signals()
+        return session.night(args.bin, args.short, args.rounds, args.round_wh)
+    if not undo.clear_leftover():
+        return False
+    if args.command == "table":
+        from benchlib import table
+        print(table.render(args.files))
+        return True
+    undo.name_leftover()
+    from benchlib import session
+    if args.command == "doctor":
+        return session.doctor()
+    session.catch_signals()
+    well = session.run(args.part, args.bin, args.tip, args.short, args.rounds, args.round_wh, args.sudo)
+    undo.name_paused()
+    return well
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(0 if main() else 1)
+    except (undo.Failed, undo.Broken) as error:
+        undo.say(error)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        if undo.UNDO.exists():
+            undo.say(f"stopped; {undo.UNIT} puts the rest back, or `bench restore`")
+        sys.exit(130)

@@ -1,0 +1,33 @@
+binary = "driftwm"
+args = ["--backend", "udev", "--config", "@HOME@/.config/driftwm/config.toml"]
+check = { args = ["--check-config", "--config", "@HOME@/.config/driftwm/config.toml"], expect = '^Config OK$' }
+# It then draws its default background, which is light.
+bad_log = 'Failed to (read|compile) shader\b.*'
+
+[files]
+".config/driftwm/config.toml" = "driftwm/config.toml"
+".config/driftwm/dots.glsl" = "driftwm/dots.glsl"
+
+# Added to the end of a file, for the start that measures memory without X11.
+[without_x11]
+".config/driftwm/config.toml" = """
+
+[xwayland]
+enabled = false
+"""
+
+[[changes]]
+what = "output mode 1920x1080 at 60 Hz, scale 1"
+why = "the same for every compositor"
+
+[[changes]]
+what = "plain black background with driftwm's own dot grid in white on it"
+why = "the same for every compositor, and the light of the screen costs power; the grid stays, so that drawing its canvas is still in the numbers"
+
+[[changes]]
+what = "places and sizes for the benchmark's own windows"
+why = "the same for every compositor that can place windows"
+
+[[changes]]
+what = "the terminals open without taking focus"
+why = "driftwm's camera would follow each new one, and the screen would show part of the grid; the others show all four"

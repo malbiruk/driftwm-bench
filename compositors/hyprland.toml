@@ -1,0 +1,36 @@
+binary = "Hyprland"
+args = ["--config", "@HOME@/.config/hypr/hyprland.lua"]
+check = { args = ["--verify-config", "--config", "@HOME@/.config/hypr/hyprland.lua"] }
+# One that finds the GPU busy crashes, and only the crash report says why.
+logs = ["@RUNTIME@/hypr/*/hyprland.log", "@HOME@/.cache/hyprland/hyprlandCrashReport*.txt"]
+
+[env]
+# There is no user manager it could hand its variables to.
+HYPRLAND_NO_SD_VARS = "1"
+
+[files]
+".config/hypr/hyprland.lua" = "hyprland/hyprland.lua"
+
+[[changes]]
+what = "output mode 1920x1080 at 60 Hz, scale 1"
+why = "the same for every compositor"
+
+[[changes]]
+what = "plain black background instead of a random one of its wallpapers"
+why = "the same for every compositor, and the light of the screen costs power"
+
+[[changes]]
+what = "no splash line at the bottom of the screen"
+why = "it is picked at random, so two runs would show different pictures"
+
+[[changes]]
+what = "no update news and no donation popup"
+why = "nobody gets a welcome screen"
+
+[[changes]]
+what = "no warnings about its environment, and started without start-hyprland"
+why = "start-hyprland would bring a crashed Hyprland back with other settings, and nobody would notice"
+
+[[changes]]
+what = "the benchmark's own windows float, at fixed places and sizes"
+why = "the same for every compositor that can place windows"

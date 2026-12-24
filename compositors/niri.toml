@@ -1,0 +1,27 @@
+binary = "niri"
+# As niri-session starts it.
+args = ["--session", "--config", "@HOME@/.config/niri/config.kdl"]
+check = { args = ["validate", "--config", "@HOME@/.config/niri/config.kdl"] }
+
+[files]
+".config/niri/config.kdl" = "niri/config.kdl"
+
+[[changes]]
+what = "output mode 1920x1080 at 60 Hz, scale 1"
+why = "the same for every compositor"
+
+[[changes]]
+what = "plain black background"
+why = "the same for every compositor, and the light of the screen costs power"
+
+[[changes]]
+what = "waybar is not started"
+why = "nobody gets a bar"
+
+[[changes]]
+what = "no hotkey overlay at the start"
+why = "nobody gets a welcome screen"
+
+[[changes]]
+what = "the benchmark's own windows float, at fixed places and sizes"
+why = "the same for every compositor that can place windows"

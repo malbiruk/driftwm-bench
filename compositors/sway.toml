@@ -1,0 +1,23 @@
+binary = "sway"
+args = ["--config", "@HOME@/.config/sway/config"]
+# No check: `sway --validate` takes the display before it reads the config.
+bad_log = 'Error on line .*'
+
+[files]
+".config/sway/config" = "sway/config"
+
+[[changes]]
+what = "output mode 1920x1080 at 60 Hz, scale 1"
+why = "the same for every compositor"
+
+[[changes]]
+what = "no bar block"
+why = "nobody gets a bar; sway's would redraw a clock every second"
+
+[[changes]]
+what = "no background set: its default is a plain black background; swaybg, its wallpaper program, runs too, but is idle"
+why = "the same for every compositor, and the light of the screen costs power"
+
+[[changes]]
+what = "the benchmark's own windows float at fixed places, at the size they ask for"
+why = "the same for every compositor that can place windows; sway's `resize set` would count its border and title bar"

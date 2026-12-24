@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# What `bench` asks of driftwm's rig, by the rig's own rules: dev/rig/hw.bash
+# of the driftwm checkout in $DRIFTWM_REPO, or in ../driftwm beside this repo.
+#
+#   rig-run check          complain unless a run could start now; prints the
+#                          rig's time limit in microseconds
+#   rig-run hold           take the rig's lock, print "held", keep it until
+#                          stdin closes
+#   rig-run stage          wipe the test user's home, install `launcher` as the
+#                          build under test and unpack stdin, a tar, into ~/bench
+#   rig-run start          start the unit; prints its MainPID and InvocationID
+#   rig-run stop           stop it
+#   rig-run results        the round's results.jsonl
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+# hw.bash expects these of dev/rig/rig, and the lock lies in STATE.
+REPO=${DRIFTWM_REPO:-$(dirname "$HERE")/driftwm}
+RIG=$REPO/dev/rig
+STATE=${XDG_CACHE_HOME:-$HOME/.cache}/driftwm-rig
+
+die() {
+    echo "rig: $*" >&2
+    exit 1
+}
+
+say() {
+    echo "rig: $*" >&2
+}
+
+[[ -f $RIG/hw.bash ]] || die "$RIG/hw.bash is missing: clone https://github.com/malbiruk/driftwm to $REPO," \
+    "or set DRIFTWM_REPO to a checkout newer than 0.24.0"
+source "$RIG/hw.bash"
+
+check() {
+    local listing
+    hw_uid >/dev/null
+    hw_vt >/dev/null
+    linger_off || die "$HW_USER lingers: sudo loginctl disable-linger $HW_USER"
+    listing=$(timeout 10 sudo -n -l 2>/dev/null) || true
+    [[ $listing == *"($HW_USER) NOPASSWD: ALL"* && $listing == *"$SYSTEMCTL start $HW_UNIT"* ]] ||
+        die "no sudo rules for $(id -un): sudo /usr/local/sbin/driftwm-rig-setup install --for $(id -un)"
+    unit_down || die "a rig run is up ($HW_UNIT is $UNIT_ACTIVE): rig --hw down first"
+    timeout 10 busctl get-property org.freedesktop.systemd1 \
+        /org/freedesktop/systemd1/unit/driftwm_2drig_2eservice \
+        org.freedesktop.systemd1.Service RuntimeMaxUSec | cut -d' ' -f2
+}
+
+start() {
+    foreground_vt >"$HW_STATE/start-vt"
+    timeout 90 sudo -n "$SYSTEMCTL" start "$HW_UNIT" </dev/null ||
+        { hw_log_tail; die "$HW_UNIT did not start"; }
+    timeout 10 systemctl show -p MainPID -p InvocationID "$HW_UNIT"
+}
+
+case ${1-} in
+    check) check ;;
+    hold)
+        hw_lock
+        echo held
+        exec cat >/dev/null
+        ;;
+    stage)
+        mkdir -p "$HW_STATE"
+        install_bin "$HERE/launcher"
+        as_rig 300 "/usr/bin/mkdir ~/bench && /usr/bin/tar -x -C ~/bench" || die "unpacking into $HW_HOME/bench failed"
+        ;;
+    start) start ;;
+    stop) unit_down || hw_down ;;
+    results) as_rig 60 "/usr/bin/cat ~/bench/results.jsonl" </dev/null ;;
+    *) die "rig-run: check, hold, stage, start, stop or results" ;;
+esac

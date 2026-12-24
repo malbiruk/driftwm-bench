@@ -1,0 +1,51 @@
+binary = "gnome-shell"
+# Outside a systemd user unit it would start Xwayland at once, not when the
+# first X11 program asks, as it does in a GNOME session.
+args = ["--display-server", "--no-x11"]
+needs = ["gdctl", "gdbus"]
+ready = "gnome/ready"
+memory_note = "is a whole desktop in one program: its panel, overview and notifications are in this number"
+note = "runs as gnome-shell alone, without GNOME's settings daemons, which flatters it; its windows can't be placed, so its scenes with terminals are not the same picture"
+# Nor can it be told their sizes: they get what they ask for.
+sizes_windows = false
+
+[env]
+# The settings come from the file below; dconf would need a service.
+GSETTINGS_BACKEND = "keyfile"
+
+[files]
+".config/glib-2.0/settings/keyfile" = "gnome/keyfile"
+# Where gnome-shell notes that it has told this user the lock screen needs GDM.
+".local/share/gnome-shell/lock-warning-shown" = "gnome/lock-warning-shown"
+
+[[changes]]
+what = "gnome-shell alone, without gnome-session and the settings daemons"
+why = "they need a systemd user manager, which the test session does not have"
+
+[[changes]]
+what = "no Xwayland"
+why = "in a GNOME session it starts with the first X11 program, here it would start at once"
+
+[[changes]]
+what = "output mode 1920x1080 at 60 Hz, scale 1"
+why = "the same for every compositor"
+
+[[changes]]
+what = "plain black background"
+why = "the same for every compositor, and the light of the screen costs power"
+
+[[changes]]
+what = "no welcome dialog, and the overview it starts in is closed"
+why = "nobody gets a welcome screen"
+
+[[changes]]
+what = "no notice that screen locking needs the GNOME display manager"
+why = "GNOME shows it once per user, and every start here has a new home, so it would show every time"
+
+[[changes]]
+what = "idle delay 0"
+why = "nobody blanks the screen"
+
+[[changes]]
+what = "settings in a plain file instead of dconf"
+why = "dconf runs a service of its own"

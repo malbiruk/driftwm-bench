@@ -1,0 +1,9 @@
+output * mode 1920x1080@60Hz scale 1
+
+for_window [app_id="^bench-term-1$"] floating enable, move absolute position 120 60
+for_window [app_id="^bench-term-2$"] floating enable, move absolute position 1000 60
+for_window [app_id="^bench-term-3$"] floating enable, move absolute position 120 570
+for_window [app_id="^bench-clock$"] floating enable, move absolute position 1000 570
+for_window [app_id="^bench-video$"] floating enable, move absolute position 320 180
+for_window [app_id="^bench-beside$"] floating enable, move absolute position 10 315
+for_window [app_id="^bench-square$"] floating enable, move absolute position 640 360

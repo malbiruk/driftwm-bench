@@ -1,0 +1,23 @@
+binary = "umbriel"
+args = ["-c", "@HOME@/.config/umbriel/config.toml"]
+check = { args = ["config", "validate", "-c", "@HOME@/.config/umbriel/config.toml"], expect = '^config: ok' }
+logs = ["@HOME@/.cache/umbriel/*.log"]
+
+[files]
+".config/umbriel/config.toml" = "umbriel/config.toml"
+
+[[changes]]
+what = "output mode 1920x1080 at 60 Hz, scale 1"
+why = "the same for every compositor"
+
+[[changes]]
+what = "no background set: its default is a plain black background, drawn without a wallpaper program"
+why = "the same for every compositor, and the light of the screen costs power"
+
+[[changes]]
+what = "no cheatsheet at the start"
+why = "nobody gets a welcome screen"
+
+[[changes]]
+what = "the benchmark's own windows float, at fixed places and sizes"
+why = "the same for every compositor that can place windows"

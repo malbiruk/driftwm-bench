@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stands where the rig's unit expects driftwm and starts a benchmark round.
+# exec, so that systemd sees the round itself: it is what reports ready.
+exec /usr/bin/python3 -I -B /var/lib/driftwm-rig/bench/inner-main.py /var/lib/driftwm-rig/bench
